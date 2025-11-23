@@ -17,40 +17,42 @@ module.exports.register = async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const user = await userModel.create({
+        const newUser = await userModel.create({
             name,
             email,
             password: hashedPassword
         });
 
         const token = jwt.sign(
-            { id: user._id, email: user.email },
+            { id: newUser._id, email: newUser.email },
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
 
-        // 🔥 Set token in cookie
+      
+
         res.cookie("token", token, {
-            httpOnly: true,        // frontend script access nai kar sakta
-            secure: false,         
-            sameSite: "lax",       
-            maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+            httpOnly: true,
+            secure: false,
+            sameSite: "lax",
+            maxAge: 7 * 24 * 60 * 60 * 1000
         });
 
+        const userResponse = newUser.toObject();
+        delete userResponse.password;  
+
         res.status(201).json({
-            message: "User registered successfully",
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email
-            }
+            token: token,
+            newUser: userResponse
         });
+
 
     } catch (err) {
         console.log(err);
         res.status(500).json({ message: "Server error", error: err.message });
     }
 };
+
 
 
 module.exports.login = async (req, res) => {
@@ -77,6 +79,8 @@ module.exports.login = async (req, res) => {
             { expiresIn: "7d" }
         );
 
+        delete user._doc.password
+
         res.cookie("token", token, {
             httpOnly: true,
             secure: false,
@@ -85,12 +89,8 @@ module.exports.login = async (req, res) => {
         });
 
         res.status(200).json({
-            message: "Login successful",
-            user: {
-                id: user._id,
-                name: user.name,
-                email: user.email
-            }
+            token: token,
+            user: user    
         });
 
     } catch (err) {
@@ -100,6 +100,7 @@ module.exports.login = async (req, res) => {
 };
 
 
+
 module.exports.logout = async (req, res) => {
     try {
         res.cookie("token", "", {
@@ -107,7 +108,7 @@ module.exports.logout = async (req, res) => {
             expires: new Date(0) 
         });
 
-        res.status(200).json({ message: "Logout successful" });
+        res.status(200).json({ message: "User Logged out successful" });
     } catch (err) {
         console.log(err);
         res.status(500).json({ message: "Server error", error: err.message });
