@@ -6,6 +6,9 @@ const morgan = require('morgan');
 const router = require('./routes/captain.routes');
 const cookieParser = require('cookie-parser');
 const connect = require('./db/db')
+const rabbitMq = require("./service/rabbit")
+
+rabbitMq.connect()
 connect()
 
 app.use(express.json())

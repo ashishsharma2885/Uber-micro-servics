@@ -1,6 +1,9 @@
-const captainModel = require('../models/captain.models');
+const captainModel = require("../models/captain.models");
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const {subscribeToQueue} = require("../service/rabbit")
+
+let pendingRequests = []; 
 
 module.exports.register = async (req, res) => {
     try {
@@ -10,14 +13,14 @@ module.exports.register = async (req, res) => {
             return res.status(400).json({ message: 'All fields are required' });
         }
 
-        const existingCaptain = await userModel.findOne({ email });
+        const existingCaptain = await  captainModel.findOne({ email });
         if (existingCaptain) {
             return res.status(409).json({ message: 'Captain already exists' });
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const newCaptain = await userModel.create({
+        const newCaptain = await  captainModel.create({
             name,
             email,
             password: hashedPassword
@@ -64,7 +67,7 @@ module.exports.login = async (req, res) => {
             return res.status(400).json({ message: "Email and password required" });
         }
 
-        const captain = await userModel.findOne({ email });
+        const captain = await  captainModel.findOne({ email });
         if (!captain) {
             return res.status(404).json({ message: "Captain not found" });
         }
@@ -172,3 +175,36 @@ module.exports.toggleAvailability = async (req, res) => {
         });
     }
 };
+
+
+subscribeToQueue("new-ride", (data)=> {
+    console.log(data)
+})
+
+module.exports.waitForNewRide = async (req, res) => {
+
+    console.log("Captain is waiting for new ride...");
+
+    req.setTimeout(30000, () => {
+        console.log("Timeout: No ride received");
+        res.status(204).end();
+    });
+
+    pendingRequests.push(res);
+
+    console.log("Pending requests count:", pendingRequests.length);
+};
+
+subscribeToQueue("new-ride", (data) => {
+    console.log("NEW RIDE RECEIVED FROM RABBITMQ:", data);
+    
+    const rideData = JSON.parse(data);
+
+    console.log("Sending ride to", pendingRequests.length, "captains");
+
+    pendingRequests.forEach(res => {
+        res.json(rideData);
+    });
+
+    pendingRequests.length = 0;
+});
